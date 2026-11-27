@@ -1778,7 +1778,7 @@ function play(list, idx) {
   if (k === "yt") { if (it._q && !S.playing) useTerm(it._q, 1, list); playYT(list, idx); return; }
   if (k === "web") { playWeb(list, idx); return; }
   ytOff();
-  retried = false;
+  retried = false; HEAL.n = 0; clearTimeout(HEAL.t);
   if (S.mode === "eps") {
     url = "/s/series/" + it.id + "." + (it.container_extension || "mp4");
     title = it.title || (S.series.name + " " + it.episode_num + ". Bölüm");
@@ -1820,19 +1820,35 @@ function epg(it) {
     $("pvTxt").innerHTML = "<b>▶ " + esc((it.num ? it.num + "  " : "") + S.now.title) + "</b>" + esc(out.join("\n")) + "\n\n" + (TOUCH ? "Dokun: tam ekran" : "OK / tıkla: tam ekran") + "";
   });
 }
+/* WOLF_HEAL — kesintisiz oynatma: yayın koparsa / donarsa / erken biterse kendiliğinden yeniden bağlanır.
+   Bekleme 1-2-4-8-15 sn artar, ağ geri gelince hemen dener; filmde/dizide kaldığı saniyeden devam eder. */
+var HEAL = { n: 0, t: null, move: 0, lastCT: -1, steady: 0 };
+function healUrl() { return (S.now.live && retried) ? S.now.url.replace(/\.m3u8$/, ".ts") : S.now.url; }
+function heal(why) {
+  if (!S.now || S.now.yt || S.now.web || (!S.playing && !S.mini)) return false;
+  if (HEAL.n >= 40) return false;
+  var wait = HEAL.n === 0 ? 800 : Math.min(1000 * Math.pow(2, Math.min(HEAL.n - 1, 4)), 15000);
+  HEAL.n++;
+  var key = S.now.key, t = S.now.lastT || 0;
+  clearTimeout(HEAL.t); HEAL.move = new Date().getTime() + wait;
+  osd(S.now.title, "Bağlantı toparlanıyor…" + (HEAL.n > 1 ? " (" + HEAL.n + ". deneme)" : ""));
+  HEAL.t = setTimeout(function () {
+    if (!S.now || S.now.key !== key || (!S.playing && !S.mini)) return;
+    if (navigator.onLine === false) { HEAL.n--; heal(why); return; }   /* ağ yok: gelene kadar bekle */
+    HEAL.move = new Date().getTime();
+    startUrl(healUrl()); if (!S.now.live && t > 2) seekAfterLoad(t);
+  }, wait);
+  return true;
+}
 V.addEventListener("error", function () {
   if ((!S.playing && !S.mini) || !S.now) return;
   if (S.now.yt) return;
-  if (S.now.live && !retried) { retried = true; startUrl(S.now.url.replace(/\.m3u8$/, ".ts")); return; }
-  if (!S.now.live && V.currentTime > 5 && (S.now.efix || 0) < 3) {
-    S.now.efix = (S.now.efix || 0) + 1; var t0 = V.currentTime;
-    setTimeout(function () { startUrl(S.now.url); seekAfterLoad(t0); }, 1000); return;
-  }
   var m = $("msg"), ext = (!S.now.live && /\.(\w+)$/.exec(S.now.url)) ? /\.(\w+)$/.exec(S.now.url)[1] : "";
   if (S.now.web) { m.innerHTML = "Bu sitedeki video TV'de oynatılamadı. Geri'ye basıp başka sonuç seç."; m.style.display = "block"; return; }
-  m.innerHTML = (ext && !/^(mp4|m4v|mov|mkv|m3u8|ts)$/i.test(ext)) ?
-    "Bu içerik ." + ext.toUpperCase() + " biçiminde; bu TV tarayıcısı oynatamıyor. Başka bölüm/film seç." :
-    "Yayın açılamadı. Kanal kapalı olabilir ya da hesap başka bir cihazda kullanılıyor.";
+  if (ext && !/^(mp4|m4v|mov|mkv|m3u8|ts)$/i.test(ext)) { m.innerHTML = "Bu içerik ." + ext.toUpperCase() + " biçiminde; bu TV tarayıcısı oynatamıyor. Başka bölüm/film seç."; m.style.display = "block"; return; }
+  if (S.now.live && !retried) { retried = true; HEAL.move = new Date().getTime(); startUrl(healUrl()); return; }
+  if (heal("hata")) return;
+  m.innerHTML = "Yayın açılamadı. Kanal kapalı olabilir ya da hesap başka bir cihazda (telefon/TV) kullanılıyor. Tekrar denemek için kanalı yeniden aç.";
   m.style.display = "block";
 }, false);
 function fmtT(t) { t = Math.floor(t); var h = Math.floor(t / 3600), m = Math.floor(t % 3600 / 60), s = t % 60;
@@ -1861,21 +1877,24 @@ V.addEventListener("loadedmetadata", function () {
     osd(S.now.title, "► Kaldığın yerden devam: " + fmtT(p[0]) + "   (◀ ile geri sarabilirsin)");
   }
 }, false);
-/* takılırsa (12 sn veri gelmezse) yayını kaldığı yerden yeniden bağla */
-var stallT = null;
-V.addEventListener("waiting", function () {
-  clearTimeout(stallT);
-  stallT = setTimeout(function () {
-    if ((!S.playing && !S.mini) || !S.now || S.now.yt || V.paused && !V.seeking) return;
-    var t = V.currentTime;
-    S.now.fix = (S.now.fix || 0) + 1; if (S.now.fix > 4) return;
-    osd(S.now.title, "Bağlantı toparlanıyor…");
-    startUrl(S.now.url); if (!S.now.live && t > 1) seekAfterLoad(t);
-  }, 12000);
-}, false);
-V.addEventListener("playing", function () { clearTimeout(stallT); if (S.now) S.now.fix = 0; }, false);
+/* bekçi: oynarken görüntü ilerlemiyorsa (canlıda 15 sn, filmde 25 sn) yeniden bağla; 30 sn sorunsuz akınca sayaç sıfırlanır */
+setInterval(function () {
+  var now = new Date().getTime();
+  if (!S.now || S.now.yt || S.now.web || (!S.playing && !S.mini)) { HEAL.lastCT = -1; return; }
+  var ct = 0; try { ct = V.currentTime || 0; } catch (e) {}
+  if (ct !== HEAL.lastCT) {
+    if (HEAL.lastCT >= 0 && ct > HEAL.lastCT) { HEAL.steady += Math.max(0, now - HEAL.move); if (HEAL.steady > 30000) HEAL.n = 0; } else HEAL.steady = 0;
+    HEAL.lastCT = ct; HEAL.move = now; if (ct > 1) S.now.lastT = ct; return;
+  }
+  var userPaused = false; try { userPaused = V.paused && !V.seeking && V.readyState >= 2; } catch (e) {}
+  if (userPaused) { HEAL.move = now; return; }
+  if (now - HEAL.move > (S.now.live ? 15000 : 25000)) { HEAL.steady = 0; heal("donma"); }
+}, 2000);
+var _wolfStart = startUrl; startUrl = function (u) { HEAL.move = new Date().getTime() + 10000; HEAL.lastCT = -1; _wolfStart(u); };
+window.addEventListener("online", function () { if (S.now && (S.playing || S.mini) && !S.now.yt && !S.now.web) { HEAL.n = 0; heal("ağ geri geldi"); } }, false);
 V.addEventListener("ended", function () {
   if (!S.now) return;
+  if (!S.now.live && !S.now.yt && !S.now.web && isFinite(V.duration) && V.duration > 300 && (S.now.lastT || 0) < V.duration - 90 && heal("erken bitti")) return;
   if (S.now.ep) zap(1, true); else if (S.now.live) startUrl(S.now.url);
 }, false);
 var zapT = null;
