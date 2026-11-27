@@ -174,6 +174,9 @@
   }
   /* ---------- içerik bilgisi: [yaş(-1 bilinmiyor), tür, yıl, puan] — PC'de toplanan meta.js + TV'nin kendi önbelleği ---------- */
   var M0 = window.WOLF_META0 || {};
+  if (!window.WOLF_META0) setTimeout(function () {   /* ⚡ normal modda meta.js ekran açıldıktan sonra arkadan gelir */
+    try { var ms = document.createElement("script"); ms.src = "meta.js"; ms.onload = function () { M0 = window.WOLF_META0 || {}; }; document.head.appendChild(ms); } catch (e) {}
+  }, 1500);
   var META = load("wolf_meta", {}), MQ = [], MQS = {}, MBUSY = 0, MVER = 0, MSAVE = null, MCAP = {};
   window.WOLF_PENDING = 0;
   function mkey(kind, it) { return (kind === "series" ? "s" : "v") + idOf(kind, it); }
