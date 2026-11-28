@@ -26,11 +26,24 @@ go.onclick=function(){
   if(!sv||!uv||!pv){err.textContent="Üç alanı da doldur.";return}
   if(!/^https?:\/\//i.test(sv))sv="http://"+sv; sv=sv.replace(/\/+$/,"");
   err.textContent="Kontrol ediliyor…";
-  var x=new XMLHttpRequest();x.open("GET",sv+"/player_api.php?username="+encodeURIComponent(uv)+"&password="+encodeURIComponent(pv),true);
-  x.timeout=15000;x.ontimeout=x.onerror=function(){err.textContent="Sunucuya ulaşılamadı."};
-  x.onload=function(){var d;try{d=JSON.parse(x.responseText)}catch(e){}
+  var q="/player_api.php?username="+encodeURIComponent(uv)+"&password="+encodeURIComponent(pv);
+  /* 1) normal istek  2) Android'de uygulamanın kendi ağ katmanı  3) https yazıldıysa http ile tekrar */
+  var tries=[sv]; if(/^https:/i.test(sv))tries.push(sv.replace(/^https:/i,"http:"));
+  var cb={},seq=0; window.__wolfHttp=function(id,code,body){var f=cb[id];delete cb[id];if(f)f(code,body)};
+  function done(base,txt){var d;try{d=JSON.parse(txt)}catch(e){}
     if(!d||!d.user_info||String(d.user_info.auth)!=="1"){err.textContent="Giriş başarısız: bilgiler hatalı.";return}
-    localStorage.setItem("wolf_creds",JSON.stringify({server:sv,user:uv,pw:pv}));location.replace("tv.html")};
-  x.send();
+    localStorage.setItem("wolf_creds",JSON.stringify({server:base,user:uv,pw:pv}));location.replace("tv.html")}
+  function attempt(i){
+    if(i>=tries.length){err.textContent="Sunucuya ulaşılamadı. Adresi ve internet bağlantısını kontrol et.";return}
+    var base=tries[i],url=base+q,x=new XMLHttpRequest(),fin=false;
+    var next=function(){ if(fin)return; fin=true;
+      if(window.WolfAndroid&&WolfAndroid.http){var id="l"+(++seq);cb[id]=function(code,body){if(code===200)done(base,body);else attempt(i+1)};
+        try{WolfAndroid.http(url,id,15000);return}catch(e){delete cb[id]}}
+      attempt(i+1)};
+    x.open("GET",url,true);x.timeout=15000;x.ontimeout=x.onerror=next;
+    x.onload=function(){ if(fin)return; if(x.status===200){fin=true;done(base,x.responseText)} else next() };
+    x.send();
+  }
+  attempt(0);
 };
 </script></body></html>

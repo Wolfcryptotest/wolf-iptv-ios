@@ -31,13 +31,30 @@
   };
 
   /* ---------- yardımcılar ---------- */
+  /* Android: WebView bağlantıyı açamazsa (bazı tabletlerde) istek uygulamanın kendi ağ katmanıyla tekrarlanır */
+  var NCB = window.__wolfHttpCb = window.__wolfHttpCb || {}, NSEQ = 0;
+  window.__wolfHttp = function (id, code, body) { var f = NCB[id]; delete NCB[id]; if (f) f(code, body); };
+  function nativeGet(url, timeout, cb) {
+    if (!(window.WolfAndroid && WolfAndroid.http)) return false;
+    var id = "n" + (++NSEQ) + "_" + new Date().getTime(); NCB[id] = cb;
+    try { WolfAndroid.http(url, id, timeout || 30000); } catch (e) { delete NCB[id]; return false; }
+    return true;
+  }
   function raw(url, ok, fail, timeout) {
     var x = new NativeXHR(), done = false;
+    var viaNative = function (why) {
+      if (nativeGet(url, timeout, function (code, body) {
+        if (code === 200) { var d; try { d = JSON.parse(body || "null"); } catch (e) { if (fail) fail("hatalı yanıt"); return; } ok(d); }
+        else if (fail) fail(code > 0 ? "HTTP " + code : why);
+      })) return;
+      if (fail) fail(why);
+    };
     x.open("GET", url, true);
-    var t = setTimeout(function () { if (done) return; done = true; try { x.abort(); } catch (e) {} if (fail) fail("zaman aşımı"); }, timeout || 30000);
+    var t = setTimeout(function () { if (done) return; done = true; try { x.abort(); } catch (e) {} viaNative("zaman aşımı"); }, timeout || 30000);
     x.onreadystatechange = function () {
       if (x.readyState !== 4 || done) return; done = true; clearTimeout(t);
       if (x.status === 200) { var d; try { d = JSON.parse(x.responseText || "null"); } catch (e) { if (fail) fail("hatalı yanıt"); return; } ok(d); }
+      else if (x.status === 0) viaNative("bağlantı kurulamadı");
       else if (fail) fail("HTTP " + x.status);
     };
     x.send(null);
@@ -508,7 +525,7 @@
   function rawText(url, ok, fail, timeout) {
     var x = new NativeXHR(), done = false;
     var t = setTimeout(function () { if (done) return; done = true; try { x.abort(); } catch (e) {} fail("zaman aşımı"); }, timeout || 15000);
-    x.onreadystatechange = function () { if (x.readyState !== 4 || done) return; done = true; clearTimeout(t); if (x.status === 200) ok(x.responseText || ""); else fail("HTTP " + x.status); };
+    x.onreadystatechange = function () { if (x.readyState !== 4 || done) return; done = true; clearTimeout(t); if (x.status === 200) ok(x.responseText || ""); else if (x.status === 0 && nativeGet(url, timeout || 15000, function (c, b) { if (c === 200) ok(b || ""); else fail("HTTP " + c); })) return; else fail("HTTP " + x.status); };
     try { x.open("GET", url, true); x.send(null); } catch (e) { done = true; clearTimeout(t); fail(String(e)); }
   }
   /* aramada "fragman", "klip", "özet" vb. istenirse o tür kısa videolar ayıklanmaz */

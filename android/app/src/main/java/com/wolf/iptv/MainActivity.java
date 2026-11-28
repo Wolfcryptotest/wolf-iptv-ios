@@ -24,6 +24,10 @@ import org.videolan.libvlc.Media;
 import org.videolan.libvlc.MediaPlayer;
 import org.videolan.libvlc.util.VLCVideoLayout;
 
+import java.io.ByteArrayOutputStream;
+import java.io.InputStream;
+import java.net.HttpURLConnection;
+import java.net.URL;
 import java.util.ArrayList;
 
 /** Wolf IPTV - Android: iPhone sürümüyle aynı sayfalar (assets/www) WebView içinde açılır,
@@ -262,7 +266,34 @@ public class MainActivity extends Activity {
 
     class Bridge {
         @JavascriptInterface public void pip() { runOnUiThread(() -> pipStart()); }
-        @JavascriptInterface public String surum() { return "2.1"; }
+        @JavascriptInterface public String surum() { return "2.3"; }
+        /** WebView isteği açamazsa (bazı tablet / WebView sürümleri) sayfa aynı isteği buradan yapar. */
+        @JavascriptInterface public void http(final String url, final String id, final int timeoutMs) {
+            new Thread(() -> {
+                int code = -1; String body = "";
+                try {
+                    String u = url;
+                    for (int hop = 0; hop < 5; hop++) {   // http <-> https yönlendirmelerini de izle
+                        HttpURLConnection c = (HttpURLConnection) new URL(u).openConnection();
+                        int to = timeoutMs > 0 ? timeoutMs : 30000;
+                        c.setConnectTimeout(Math.min(to, 15000)); c.setReadTimeout(to);
+                        c.setInstanceFollowRedirects(false);
+                        c.setRequestProperty("User-Agent", "Mozilla/5.0 (Linux; Android) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Mobile Safari/537.36");
+                        code = c.getResponseCode();
+                        if (code >= 300 && code < 400 && c.getHeaderField("Location") != null) { u = new URL(new URL(u), c.getHeaderField("Location")).toString(); c.disconnect(); continue; }
+                        InputStream in = code >= 400 ? c.getErrorStream() : c.getInputStream();
+                        if (in != null) {
+                            ByteArrayOutputStream bo = new ByteArrayOutputStream(); byte[] buf = new byte[65536]; int n;
+                            while ((n = in.read(buf)) > 0) bo.write(buf, 0, n);
+                            in.close(); body = bo.toString("UTF-8");
+                        }
+                        c.disconnect(); break;
+                    }
+                } catch (Exception e) { code = -1; body = String.valueOf(e.getMessage()); }
+                final String js = "window.__wolfHttp&&window.__wolfHttp(" + JSONObject.quote(id) + "," + code + "," + JSONObject.quote(body) + ")";
+                runOnUiThread(() -> { if (web != null) web.evaluateJavascript(js, null); });
+            }).start();
+        }
         @JavascriptInterface public void vlc(final String c, final String json) {
             runOnUiThread(() -> {
                 JSONObject a;
