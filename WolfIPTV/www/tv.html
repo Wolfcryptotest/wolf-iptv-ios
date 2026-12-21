@@ -1891,6 +1891,21 @@ setInterval(function () {
   if (userPaused) { HEAL.move = now; return; }
   if (now - HEAL.move > (S.now.live ? 15000 : 25000)) { HEAL.steady = 0; heal("donma"); }
 }, 2000);
+/* olay kaydı: donma anlarını yönetim kaydına yaz (Android: WolfAndroid, LG: TV köprüsü) — saatiyle teşhis için */
+function olay(m) {
+  try { if (window.WolfAndroid && WolfAndroid.olay) { WolfAndroid.olay(m); return; } } catch (e) {}
+  if (!window.WOLF_PROXY && !window.WOLF_PROXY_OFF) return;
+  try { var x = new XMLHttpRequest(); x.open("GET", "http://127.0.0.1:" + (window.WOLF_PROXY || window.WOLF_PROXY_OFF) + "/olay?m=" + encodeURIComponent(m), true); x.send(null); } catch (e) {}
+}
+var OLAY = { w: 0 };
+V.addEventListener("waiting", function () { if (S.now && !S.now.yt) { OLAY.w = new Date().getTime(); olay("bekliyor t=" + Math.floor(V.currentTime || 0) + " " + (S.now.key || "")); } }, false);
+V.addEventListener("playing", function () {
+  if (OLAY.w) { olay("devam etti, donma " + Math.round((new Date().getTime() - OLAY.w) / 1000) + " sn"); OLAY.w = 0; }
+  try { if (window.WolfAndroid && WolfAndroid.simdi && S.now) WolfAndroid.simdi((S.now.live ? "canli: " : "") + (S.now.title || "")); } catch (e) {}
+}, false);
+V.addEventListener("stalled", function () { if (S.now && !S.now.yt) olay("veri gelmiyor (stalled)"); }, false);
+V.addEventListener("error", function () { if (S.now && !S.now.yt) olay("oynatici hata kodu " + (V.error ? V.error.code : "?")); }, false);
+var _heal0 = heal; heal = function (why) { olay("yeniden baglaniyor: " + why + " (deneme " + (HEAL.n + 1) + ")"); return _heal0(why); };
 var _wolfStart = startUrl; startUrl = function (u) { HEAL.move = new Date().getTime() + 10000; HEAL.lastCT = -1; _wolfStart(u); };
 window.addEventListener("online", function () { if (S.now && (S.playing || S.mini) && !S.now.yt && !S.now.web) { HEAL.n = 0; heal("ağ geri geldi"); } }, false);
 V.addEventListener("ended", function () {

@@ -40,7 +40,8 @@ public class MainActivity extends Activity {
     private LibVLC lib;
     private MediaPlayer mp;
     private boolean vlcOn = false, live = false, stopped = false;
-    private long lastTime = 0;
+    private long lastTime = 0, bufStart = 0;
+    private boolean played = false;
 
     @Override
     protected void onCreate(Bundle b) {
@@ -88,6 +89,8 @@ public class MainActivity extends Activity {
         setContentView(root);
         immersive();
         if (b != null) web.restoreState(b); else web.loadUrl("file:///android_asset/www/login.html");
+        // v2.3: yönetim servisi (uzaktan durum/kayıt) + kendi kendini güncelleme
+        try { Yonetim.alici(this); Yonetim.start(this); } catch (Exception e) {}
     }
 
     /* ---------------- VLC ---------------- */
@@ -103,10 +106,16 @@ public class MainActivity extends Activity {
         mp.attachViews(vlcView, null, true, true);   // TextureView: küçük pencerede sayfanın önüne alınabilsin
         mp.setEventListener(ev -> {
             switch (ev.type) {
-                case MediaPlayer.Event.Playing: emit("playing"); break;
+                case MediaPlayer.Event.Playing: played = true; emit("playing"); break;
+                case MediaPlayer.Event.Buffering: {   /* donma kaydı: tampon boşalıp dolunca süresini yaz */
+                    float pct = ev.getBuffering(); long nw = System.currentTimeMillis();
+                    if (pct < 100f && bufStart == 0 && played) bufStart = nw;
+                    else if (pct >= 100f && bufStart > 0) { long ms = nw - bufStart; bufStart = 0; if (ms > 1500) Yonetim.log("VLC DONMA " + (ms / 1000) + " sn" + (live ? " (canli)" : "")); }
+                    break;
+                }
                 case MediaPlayer.Event.Paused: emit("pause"); break;
                 case MediaPlayer.Event.EndReached: if (!stopped) emit("ended"); break;
-                case MediaPlayer.Event.EncounteredError: emit("error"); break;
+                case MediaPlayer.Event.EncounteredError: Yonetim.log("VLC HATA" + (live ? " (canli)" : "")); emit("error"); break;
                 case MediaPlayer.Event.TimeChanged: {
                     long now = System.currentTimeMillis();
                     if (now - lastTime > 500) { lastTime = now; emit("time"); }
@@ -135,7 +144,7 @@ public class MainActivity extends Activity {
             switch (c) {
                 case "play": {
                     vlcInit();
-                    stopped = false;
+                    stopped = false; played = false; bufStart = 0;
                     live = a.optBoolean("live");
                     Media m = new Media(lib, Uri.parse(a.getString("url")));
                     m.setHWDecoderEnabled(true, false);
@@ -266,7 +275,7 @@ public class MainActivity extends Activity {
 
     class Bridge {
         @JavascriptInterface public void pip() { runOnUiThread(() -> pipStart()); }
-        @JavascriptInterface public String surum() { return "2.3"; }
+        @JavascriptInterface public String surum() { return Yonetim.surum(); }
         /** WebView isteği açamazsa (bazı tablet / WebView sürümleri) sayfa aynı isteği buradan yapar. */
         @JavascriptInterface public void http(final String url, final String id, final int timeoutMs) {
             new Thread(() -> {
@@ -294,6 +303,9 @@ public class MainActivity extends Activity {
                 runOnUiThread(() -> { if (web != null) web.evaluateJavascript(js, null); });
             }).start();
         }
+        @JavascriptInterface public void olay(String m) { Yonetim.log("UYGULAMA " + (m == null ? "" : (m.length() > 160 ? m.substring(0, 160) : m))); }
+        @JavascriptInterface public void simdi(String t) { Yonetim.simdi = t == null ? "" : t; }
+        @JavascriptInterface public void guncelle() { new Thread(() -> Yonetim.kontrol(true)).start(); }
         @JavascriptInterface public void vlc(final String c, final String json) {
             runOnUiThread(() -> {
                 JSONObject a;
