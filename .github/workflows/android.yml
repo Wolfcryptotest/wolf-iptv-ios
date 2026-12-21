@@ -21,4 +21,4 @@ jobs:
       - uses: actions/upload-artifact@v4
         with: { name: WolfIPTV-apk, path: WolfIPTV.apk }
       - uses: softprops/action-gh-release@v2
-        with: { tag_name: "android-latest", name: "Wolf IPTV Android", files: "WolfIPTV.apk\nsurum.txt" }
+        with: { tag_name: "android-latest", name: "Wolf IPTV Android", files: "WolfIPTV.apk\nsurum.txt\nandroid/sunucu.txt" }

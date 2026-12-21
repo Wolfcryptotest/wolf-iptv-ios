@@ -5,6 +5,26 @@
 (function () {
   var C = null;
   try { C = JSON.parse(localStorage.getItem("wolf_creds") || "null"); } catch (e) {}
+  /* 🔁 sağlayıcı adres göçü: eski adres kayıtlıysa yenisiyle değiştir (kimse elle girmesin).
+     Yeni bir değişiklikte sunucu.txt (GitHub sürüm dosyası) satırları "eski_adres yeni_adres" okunur. */
+  var GOC = { "smartv3232.xyz": "ugu.6238475.xyz" };
+  try { var GX = JSON.parse(localStorage.getItem("wolf_goc") || "null"); if (GX) for (var gk in GX) if (GX.hasOwnProperty(gk)) GOC[gk] = GX[gk]; } catch (e) {}
+  function gocla(s) { for (var k in GOC) if (GOC.hasOwnProperty(k) && s && s.indexOf(k) >= 0) return s.split(k).join(GOC[k]); return s; }
+  if (C && C.server) { var NS = gocla(C.server); if (NS !== C.server) { C.server = NS; try { localStorage.setItem("wolf_creds", JSON.stringify(C)); } catch (e) {} } }
+  try {
+    if (window.WolfAndroid && WolfAndroid.http && C && C.server) {
+      var gid = "goc" + new Date().getTime();
+      window.__wolfHttpCb = window.__wolfHttpCb || {};
+      window.__wolfHttpCb[gid] = function (code, body) {
+        if (code !== 200 || !body) return;
+        var m = {}, satir = String(body).split(/\r?\n/), i, a;
+        for (i = 0; i < satir.length; i++) { a = satir[i].replace(/^\s+|\s+$/g, "").split(/\s+/); if (a.length === 2 && a[0].charAt(0) !== "#") m[a[0]] = a[1]; }
+        try { localStorage.setItem("wolf_goc", JSON.stringify(m)); } catch (e) {}
+        for (var k in m) if (m.hasOwnProperty(k) && C.server.indexOf(k) >= 0) { C.server = C.server.split(k).join(m[k]); try { localStorage.setItem("wolf_creds", JSON.stringify(C)); } catch (e) {} location.reload(); return; }
+      };
+      setTimeout(function () { try { WolfAndroid.http("https://github.com/Wolfcryptotest/wolf-iptv-ios/releases/download/android-latest/sunucu.txt", gid, 15000); } catch (e) {} }, 4000);
+    }
+  } catch (e) {}
   var PC = null;
   try { PC = localStorage.getItem("wolf_addr") || null; } catch (e) {}
   if (!C || !C.server) { location.replace("index.html?giris=1"); return; }

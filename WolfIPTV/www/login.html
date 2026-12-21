@@ -20,11 +20,11 @@ button{width:100%;font-size:19px;font-weight:bold;padding:14px;border:0;border-r
 </div><script>
 var c=null;try{c=JSON.parse(localStorage.getItem("wolf_creds")||"null")}catch(e){}
 if(c&&c.server&&!/yeni=1/.test(location.search)){location.replace("tv.html")}
-if(c){s.value=c.server||"";u.value=c.user||""}
+if(c){s.value=String(c.server||"").split("smartv3232.xyz").join("ugu.6238475.xyz");u.value=c.user||""}
 go.onclick=function(){
   var sv=s.value.trim(),uv=u.value.trim(),pv=p.value;
   if(!sv||!uv||!pv){err.textContent="Üç alanı da doldur.";return}
-  if(!/^https?:\/\//i.test(sv))sv="http://"+sv; sv=sv.replace(/\/+$/,"");
+  if(!/^https?:\/\//i.test(sv))sv="http://"+sv; sv=sv.replace(/\/+$/,""); sv=sv.split("smartv3232.xyz").join("ugu.6238475.xyz");
   err.textContent="Kontrol ediliyor…";
   var q="/player_api.php?username="+encodeURIComponent(uv)+"&password="+encodeURIComponent(pv);
   /* 1) normal istek  2) Android'de uygulamanın kendi ağ katmanı  3) https yazıldıysa http ile tekrar */
