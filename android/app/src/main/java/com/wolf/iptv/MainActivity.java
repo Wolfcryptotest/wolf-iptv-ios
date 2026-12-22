@@ -276,6 +276,8 @@ public class MainActivity extends Activity {
     class Bridge {
         @JavascriptInterface public void pip() { runOnUiThread(() -> pipStart()); }
         @JavascriptInterface public String surum() { return Yonetim.surum(); }
+        /** v2.6: cihazın toplam belleği (MB) — sayfa 1.5 GB altında hafif moda geçer */
+        @JavascriptInterface public int ram() { return (int) Yonetim.ramMb(MainActivity.this)[0]; }
         /** WebView isteği açamazsa (bazı tablet / WebView sürümleri) sayfa aynı isteği buradan yapar. */
         @JavascriptInterface public void http(final String url, final String id, final int timeoutMs) {
             new Thread(() -> {

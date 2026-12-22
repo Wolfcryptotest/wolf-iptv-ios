@@ -348,6 +348,19 @@ var TABS = [["home", "Ana sayfa"], ["live", "Canlı TV"], ["vod", "Filmler"], ["
 /* aile filmleri: Filmler sekmesinin içinde "👪 Aile Filmleri" kategorisi (ayrı sekme yok) */
 /* 👶 ÇOCUK MODU: yalnız çocuk kategorileri; arama, siteler, ayarlar kapalı; çıkış ebeveyn PIN'i ile */
 var KIDS = false; try { KIDS = localStorage.getItem("wolf_kids") === "1"; } catch (e) {}
+/* 🪶 v2.6 hafif mod: belleği az (≤1.5 GB) TV'lerde küçük afiş, efektsiz ekran. Elle: localStorage wolf_lite = "1" / "0" */
+var T0 = new Date().getTime(), LOWMEM = false, RAMMB = 0;
+try { if (window.WolfAndroid && WolfAndroid.ram) { RAMMB = +WolfAndroid.ram() || 0; LOWMEM = RAMMB > 0 && RAMMB < 1600; } } catch (e) {}
+try { var _wl = localStorage.getItem("wolf_lite"); if (_wl === "1") LOWMEM = true; else if (_wl === "0") LOWMEM = false; } catch (e) {}
+if (LOWMEM) { document.documentElement.className += " lowmem";
+  var _ls = document.createElement("style");
+  _ls.textContent = ".lowmem *{-webkit-transition:none!important;transition:none!important;-webkit-animation:none!important;animation:none!important;box-shadow:none!important;text-shadow:none!important;-webkit-backdrop-filter:none!important;backdrop-filter:none!important}.lowmem #hHeroImg{opacity:.35}";
+  document.head.appendChild(_ls); }
+/* afiş adresini küçült: TMDB resimleri hafif modda küçük boyutta iner (kart w185, büyük alan w500) */
+function kucuk(u, buyuk) { if (!u || !LOWMEM) return u; u = String(u);
+  if (/image\.tmdb\.org\/t\/p\/[^\/]+\//.test(u)) return u.replace(/(image\.tmdb\.org\/t\/p\/)[^\/]+\//, "$1" + (buyuk ? "w500" : "w185") + "/");
+  return u; }
+var _acilisYazildi = false;
 if (KIDS) TABS = [["home", "Ana sayfa"], ["live", "Canlı TV"], ["vod", "🎬 Filmler"], ["series", "📺 Diziler"], ["search", "🔍 Ara"], ["web", "🎨 Çizgi"]];   /* çocuk modunda Filmler = yaşa uygun aile arşivi */
 var CAT_ACT = { live: "get_live_categories", vod: "get_vod_categories", series: "get_series_categories", family: "get_family_categories" };
 var ITEM_ACT = { live: "get_live_streams", vod: "get_vod_streams", series: "get_series", family: "get_family" };
@@ -562,7 +575,7 @@ function drawVGrid() {
 }
 function fmtViews(n) { return n >= 1e6 ? (Math.round(n / 1e5) / 10 + " Mn").replace(".", ",") : n >= 1e3 ? Math.round(n / 1e3) + " B" : n + ""; }
 function gridMode() { var k = kind(); return S.mode === "list" && (k === "vod" || k === "series" || k === "family") && !S.loadingMsg; }
-function poster(it) { return it.stream_icon || it.cover || (it.info && it.info.movie_image) || ""; }
+function poster(it) { return kucuk(it.stream_icon || it.cover || (it.info && it.info.movie_image) || ""); }
 function posOf(it) { var k = vk(), key = k === "series" ? (it._ep_id ? "ep:" + it._ep_id : "") : "vod:" + it.stream_id; return key && POS[key]; }
 function drawGrid() {
   var list = S.items, n = list.length, row = Math.floor(S.item / COLS), st, h = "", i, it, k = vk(), x, y, img, fav, p, cls;
@@ -730,7 +743,7 @@ function homeLoad() {
 }
 function initials(n) { var w = String(n || "").replace(/\(.*?\)|\[.*?\]/g, " ").replace(/^\s*[A-Z]{2,3}\s*[|:\-]\s*/, "").replace(/[^0-9A-Za-zÇĞİÖŞÜçğıöşü ]/g, " ").split(/\s+/).filter(function (x) { return x; });
   return ((w[0] || "?").charAt(0) + (w[1] ? w[1].charAt(0) : (w[0] || "").charAt(1))).toLocaleUpperCase("tr"); }
-function hImg(it) { return it.thumb || it.stream_icon || it.cover || (it.info && it.info.movie_image) || ""; }
+function hImg(it, buyuk) { return kucuk(it.thumb || it.stream_icon || it.cover || (it.info && it.info.movie_image) || "", buyuk); }
 function hCur() { var r = S.hrows && S.hrows[S.hr]; return r ? r.items[Math.min(S.hc[S.hr] || 0, r.items.length - 1)] : null; }
 function homeDraw() {
   var rows = S.hrows || [], h = "", r, i, top = 0, it, sz, w, hh, per, off, x;
@@ -740,6 +753,7 @@ function homeDraw() {
     var sk = ""; for (r = 0; r < 2; r++) { sk += '<div class="hr" style="top:' + (r * 274) + 'px;height:274px"><div class="ht" style="color:#3a3d4a">▬▬▬▬▬▬</div>';
       for (i = 0; i < 8; i++) sk += '<div class="hc sk" style="left:' + (40 + i * 156) + 'px;width:140px;height:210px"></div>'; sk += "</div>"; }
     $("hRows").innerHTML = sk; return; }
+  if (!_acilisYazildi) { _acilisYazildi = true; try { olay("ACILIS HAZIR " + (new Date().getTime() - T0) + " ms" + (LOWMEM ? " (hafif mod, RAM " + RAMMB + " MB)" : "")); } catch (e) {} }
   /* üstteki büyük alan: seçili içerik */
   it = hCur();
   if (it) {
@@ -749,7 +763,7 @@ function homeDraw() {
     if (it._k === "yt") meta.push("▶ " + (it.channel || "YouTube"));
     if (it.year || it.releaseDate) meta.push(String(it.year || it.releaseDate).substr(0, 4));
     if (it.rating && +it.rating > 0 && +it.rating < 10) meta.push("<b>★ " + esc(String(Math.round(+it.rating * 10) / 10)) + "</b>");
-    $("hHeroImg").style.backgroundImage = hImg(it) ? "url('" + hImg(it).replace(/'/g, "%27") + "')" : "none";
+    $("hHeroImg").style.backgroundImage = hImg(it, 1) ? "url('" + hImg(it, 1).replace(/'/g, "%27") + "')" : "none";
     $("hHeroTxt").innerHTML = "<h1>" + esc(nm) + '</h1><div class="m">' + meta.join("  •  ") + '</div><div class="hint">OK: ' + (it._k === "live" || it._k === "yt" ? "izle" : "detay / izle") + "  •  ▲▼ satır  •  ◀▶ gez</div>" +
       (S.cdN ? '<div class="cd">▶ ' + S.cdN + " sn sonra kaldığın yerden devam ediyor…  (durdurmak için bir tuşa bas)</div>" : "");
   }
@@ -1121,7 +1135,7 @@ function detBtns() {
 function detDraw() {
   var D = S.det; if (!D) return;
   var it = D.it, inf = D.info || {}, k = D.k, h = "", i;
-  var img = inf.movie_image || inf.cover || poster(it);
+  var img = kucuk(inf.movie_image || inf.cover || "", 1) || poster(it);
   $("dPoster").style.backgroundImage = img ? "url('" + String(img).replace(/'/g, "%27") + "')" : "none";
   $("dTitle").innerHTML = esc(it.name || inf.name || "");
   var meta = [], y = inf.releasedate || inf.releaseDate || it.year || it.releaseDate, r = inf.rating || it.rating;

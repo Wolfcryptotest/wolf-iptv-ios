@@ -125,6 +125,7 @@ public class Yonetim {
                 o.put("ip", ip()); o.put("acik_dk", (System.currentTimeMillis() - acilis) / 60000);
                 Runtime rt = Runtime.getRuntime(); o.put("bellek_mb", (rt.totalMemory() - rt.freeMemory()) / 1048576);
                 o.put("oynayan", simdi);
+                long[] rm = ramMb(act); o.put("ram_mb", rm[0]); o.put("bos_ram_mb", rm[1]);
             } else if (path.startsWith("/kayit")) {
                 JSONArray a = new JSONArray(); synchronized (Yonetim.class) { for (String l : LOG) a.put(l); }
                 o.put("log", a);
@@ -228,5 +229,12 @@ public class Yonetim {
     static void toast(final String m) {
         if (act == null) return;
         act.runOnUiThread(() -> Toast.makeText(act, m, Toast.LENGTH_LONG).show());
+    }
+
+    /** [toplam, boş] bellek MB */
+    static long[] ramMb(android.content.Context c) {
+        try { android.app.ActivityManager am = (android.app.ActivityManager) c.getSystemService(android.content.Context.ACTIVITY_SERVICE);
+            android.app.ActivityManager.MemoryInfo mi = new android.app.ActivityManager.MemoryInfo(); am.getMemoryInfo(mi);
+            return new long[]{ mi.totalMem / 1048576, mi.availMem / 1048576 }; } catch (Exception e) { return new long[]{0, 0}; }
     }
 }
