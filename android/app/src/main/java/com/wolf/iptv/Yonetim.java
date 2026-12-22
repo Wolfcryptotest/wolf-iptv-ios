@@ -126,12 +126,19 @@ public class Yonetim {
                 Runtime rt = Runtime.getRuntime(); o.put("bellek_mb", (rt.totalMemory() - rt.freeMemory()) / 1048576);
                 o.put("oynayan", simdi);
                 long[] rm = ramMb(act); o.put("ram_mb", rm[0]); o.put("bos_ram_mb", rm[1]);
+                try { android.os.StatFs sf = new android.os.StatFs(android.os.Environment.getDataDirectory().getPath());
+                    o.put("depo_mb", sf.getTotalBytes() / 1048576); o.put("bos_depo_mb", sf.getAvailableBytes() / 1048576); } catch (Exception e) {}
             } else if (path.startsWith("/kayit")) {
                 JSONArray a = new JSONArray(); synchronized (Yonetim.class) { for (String l : LOG) a.put(l); }
                 o.put("log", a);
             } else if (path.startsWith("/guncelle")) {
                 soruldu = false; new Thread(() -> kontrol(true)).start(); o.put("ok", true);
-            } else { o.put("yollar", "/durum /kayit /guncelle"); }
+            } else if (path.startsWith("/uygulamalar")) {
+                o.put("uygulamalar", uygulamalar());
+            } else if (path.startsWith("/kaldir")) {
+                String pk = path.contains("p=") ? java.net.URLDecoder.decode(path.substring(path.indexOf("p=") + 2).split("&")[0], "UTF-8") : "";
+                o.put("sonuc", kaldir(pk));
+            } else { o.put("yollar", "/durum /kayit /guncelle /uygulamalar /kaldir?p=paket"); }
             byte[] body = o.toString().getBytes("UTF-8");
             OutputStream out = s.getOutputStream();
             out.write(("HTTP/1.1 200 OK\r\nContent-Type: application/json; charset=utf-8\r\nAccess-Control-Allow-Origin: *\r\nContent-Length: " + body.length + "\r\nConnection: close\r\n\r\n").getBytes("UTF-8"));
@@ -236,5 +243,44 @@ public class Yonetim {
         try { android.app.ActivityManager am = (android.app.ActivityManager) c.getSystemService(android.content.Context.ACTIVITY_SERVICE);
             android.app.ActivityManager.MemoryInfo mi = new android.app.ActivityManager.MemoryInfo(); am.getMemoryInfo(mi);
             return new long[]{ mi.totalMem / 1048576, mi.availMem / 1048576 }; } catch (Exception e) { return new long[]{0, 0}; }
+    }
+
+    /* ---------------- v2.7: uygulama listesi / kaldırma (TV ekranında kullanıcı onayı ister) ---------------- */
+    static JSONArray uygulamalar() {
+        JSONArray a = new JSONArray();
+        try {
+            android.content.pm.PackageManager pm = act.getPackageManager();
+            for (android.content.pm.ApplicationInfo ai : pm.getInstalledApplications(0)) {
+                JSONObject x = new JSONObject();
+                x.put("paket", ai.packageName);
+                x.put("ad", String.valueOf(pm.getApplicationLabel(ai)));
+                x.put("sistem", (ai.flags & android.content.pm.ApplicationInfo.FLAG_SYSTEM) != 0);
+                x.put("acik", ai.enabled);
+                x.put("acilabilir", pm.getLeanbackLaunchIntentForPackage(ai.packageName) != null || pm.getLaunchIntentForPackage(ai.packageName) != null);
+                try { x.put("mb", new File(ai.sourceDir).length() / 1048576); } catch (Exception e) {}
+                a.put(x);
+            }
+        } catch (Exception e) { log("UYGULAMA LISTESI HATA " + e.getMessage()); }
+        return a;
+    }
+
+    static String kaldir(final String pk) {
+        if (pk == null || pk.isEmpty()) return "paket adi yok";
+        if (pk.equals(act.getPackageName()) || pk.equals("android") || pk.startsWith("com.android.") || pk.startsWith("com.google.android.tv") || pk.contains("launcher") || pk.contains("settings"))
+            return "korumali paket, dokunulmadi";
+        try {
+            android.content.pm.ApplicationInfo ai = act.getPackageManager().getApplicationInfo(pk, 0);
+            final boolean sistem = (ai.flags & android.content.pm.ApplicationInfo.FLAG_SYSTEM) != 0;
+            act.runOnUiThread(() -> {
+                try {
+                    Intent it = sistem ? new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + pk))
+                                       : new Intent(Intent.ACTION_DELETE, Uri.parse("package:" + pk));
+                    it.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                    act.startActivity(it);
+                } catch (Exception e) { toast("Ekran acilamadi: " + e.getMessage()); }
+            });
+            log("KALDIRMA EKRANI ACILDI " + pk + (sistem ? " (sistem: ayar sayfasi)" : " (kaldir onayi)"));
+            return sistem ? "sistem uygulamasi: TV'de uygulama ayar sayfasi acildi (Devre disi birak / Durmaya zorla / Verileri temizle)" : "TV'de kaldirma onayi soruldu";
+        } catch (Exception e) { return "bulunamadi: " + e.getMessage(); }
     }
 }
